@@ -8,58 +8,68 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
-import com.example.talynxa.ui.components.rememberReorderableLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.SwipeRight
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.talynxa.data.model.NoteItem
 import com.example.talynxa.ui.components.NoteDetailsDialog
 import com.example.talynxa.ui.components.NoteEditDialog
 import com.example.talynxa.ui.components.NoteItemCard
 import com.example.talynxa.ui.components.NoteTopAppBar
 import com.example.talynxa.ui.components.TagFilterSection
+import com.example.talynxa.ui.components.rememberReorderableLazyListState
+import com.example.talynxa.ui.icons.CustomDeleteIcon
+import kotlin.math.abs
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun NoteScreen(
     viewModel: NoteViewModel,
@@ -77,15 +87,30 @@ fun NoteScreen(
     var editingItem by remember { mutableStateOf<NoteItem?>(null) }
     var showNewItemDialog by remember { mutableStateOf(false) }
     var showEditDetailsDialog by remember { mutableStateOf(false) }
+    var isFilterExpanded by rememberSaveable { mutableStateOf(false) }
+    var areTagsExpanded by rememberSaveable { mutableStateOf(false) }
 
-    // Handle Snackbar messages
+    val isFullScreenFilter = isFilterExpanded && areTagsExpanded
+
+    // Handle Snackbar messages with Undo action
     LaunchedEffect(uiState.errorMessage, uiState.infoMessage) {
         uiState.errorMessage?.let { msg ->
             snackbarHostState.showSnackbar(message = msg)
             viewModel.clearMessages()
         }
         uiState.infoMessage?.let { msg ->
-            snackbarHostState.showSnackbar(message = msg)
+            if (msg == "Element deleted") {
+                val result = snackbarHostState.showSnackbar(
+                    message = "Element deleted",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Short
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    viewModel.restoreLastDeletedItem()
+                }
+            } else {
+                snackbarHostState.showSnackbar(message = msg)
+            }
             viewModel.clearMessages()
         }
     }
@@ -112,6 +137,7 @@ fun NoteScreen(
                     }
                 },
                 onSaveAsClick = onCreateDocumentLauncher,
+                onLoadExampleClick = { viewModel.loadExampleNote() },
                 onEditDetailsClick = { showEditDetailsDialog = true },
                 onExportJsonClick = {
                     val json = viewModel.exportToJsonString()
@@ -142,7 +168,7 @@ fun NoteScreen(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (uiState.isLoading) {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    NoteLoadingOverlay()
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
                         // Tag filter and search header
@@ -156,147 +182,192 @@ fun NoteScreen(
                             matchMode = uiState.matchMode,
                             onMatchModeChange = { viewModel.setMatchMode(it) },
                             totalItemsCount = uiState.currentNote.content.size,
-                            filteredItemsCount = filteredContent.size
+                            filteredItemsCount = filteredContent.size,
+                            isExpanded = isFilterExpanded,
+                            onExpandedChange = { isFilterExpanded = it },
+                            areTagsExpanded = areTagsExpanded,
+                            onAreTagsExpandedChange = { areTagsExpanded = it }
                         )
 
-                        // Note Items List with high performance item keys and O(1) index lookup cache
-                        if (filteredContent.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Notes,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(64.dp),
-                                        tint = MaterialTheme.colorScheme.outline
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Text(
-                                        text = if (uiState.currentNote.content.isEmpty())
-                                            "No items in this note yet.\nTap '+ Add Element' to create one!"
-                                        else
-                                            "No items match the active search or filters.",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        } else {
-                            val listItems = filteredContent
-                            val fullNoteItems = uiState.currentNote.content
-                            // Precompute index map for O(1) lookup during reordering
-                            val indexMap = remember(fullNoteItems) {
-                                fullNoteItems.withIndex().associate { it.value.id to it.index }
-                            }
-                            val totalSize = fullNoteItems.size
-
-                            val lazyListState = rememberLazyListState()
-                            val reorderState = rememberReorderableLazyListState(
-                                lazyListState = lazyListState,
-                                onMove = { fromIndex, toIndex ->
-                                    if (fromIndex in listItems.indices && toIndex in listItems.indices) {
-                                        val fromItem = listItems[fromIndex]
-                                        val toItem = listItems[toIndex]
-                                        val fromFullIndex = fullNoteItems.indexOfFirst { it.id == fromItem.id }
-                                        val toFullIndex = fullNoteItems.indexOfFirst { it.id == toItem.id }
-                                        if (fromFullIndex != -1 && toFullIndex != -1) {
-                                            viewModel.moveItem(fromFullIndex, toFullIndex)
-                                        }
+                        if (!isFullScreenFilter) {
+                            // Note Items List with high performance item keys and O(1) index lookup cache
+                            if (filteredContent.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Notes,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(64.dp),
+                                            tint = MaterialTheme.colorScheme.outline
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Text(
+                                            text = if (uiState.currentNote.content.isEmpty())
+                                                "No items in this note yet.\nTap '+ Add Element' to create one!"
+                                            else
+                                                "No items match the active search or filters.",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
-                            )
+                            } else {
+                                val listItems = filteredContent
+                                val fullNoteItems = uiState.currentNote.content
+                                val indexMap = remember(fullNoteItems) {
+                                    fullNoteItems.withIndex().associate { it.value.id to it.index }
+                                }
+                                val totalSize = fullNoteItems.size
 
-                            LazyColumn(
-                                state = lazyListState,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentPadding = PaddingValues(bottom = 80.dp)
-                            ) {
-                                items(
-                                    items = listItems,
-                                    key = { item -> item.id }
-                                ) { item ->
-                                    val fullIndex = indexMap[item.id] ?: 0
-                                    val isFirst = fullIndex == 0
-                                    val isLast = fullIndex == totalSize - 1
-                                    val isDragging = reorderState.draggingItemKey == item.id
-
-                                    val dismissState = rememberSwipeToDismissBoxState(
-                                        confirmValueChange = { dismissValue ->
-                                            if (dismissValue == SwipeToDismissBoxValue.StartToEnd || dismissValue == SwipeToDismissBoxValue.EndToStart) {
-                                                viewModel.deleteItem(item.id)
-                                                true
-                                            } else {
-                                                false
+                                val lazyListState = rememberLazyListState()
+                                val reorderState = rememberReorderableLazyListState(
+                                    lazyListState = lazyListState,
+                                    onMove = { fromIndex, toIndex ->
+                                        if (fromIndex in listItems.indices && toIndex in listItems.indices) {
+                                            val fromItem = listItems[fromIndex]
+                                            val toItem = listItems[toIndex]
+                                            val fromFullIndex = fullNoteItems.indexOfFirst { it.id == fromItem.id }
+                                            val toFullIndex = fullNoteItems.indexOfFirst { it.id == toItem.id }
+                                            if (fromFullIndex != -1 && toFullIndex != -1) {
+                                                viewModel.moveItem(fromFullIndex, toFullIndex)
                                             }
                                         }
-                                    )
+                                    }
+                                )
 
-                                    SwipeToDismissBox(
-                                        state = dismissState,
-                                        gesturesEnabled = !isDragging,
-                                        backgroundContent = {
-                                            val direction = dismissState.dismissDirection
-                                            val color = if (direction == SwipeToDismissBoxValue.StartToEnd || direction == SwipeToDismissBoxValue.EndToStart) {
-                                                MaterialTheme.colorScheme.errorContainer
-                                            } else {
-                                                Color.Transparent
+                                val haptic = LocalHapticFeedback.current
+                                val density = LocalDensity.current
+
+                                LazyColumn(
+                                    state = lazyListState,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    contentPadding = PaddingValues(bottom = 80.dp)
+                                ) {
+                                    items(
+                                        items = listItems,
+                                        key = { item -> item.id }
+                                    ) { item ->
+                                        val fullIndex = indexMap[item.id] ?: 0
+                                        val isFirst = fullIndex == 0
+                                        val isLast = fullIndex == totalSize - 1
+                                        val isDragging = reorderState.draggingItemKey == item.id
+
+                                        val dismissState = rememberSwipeToDismissBoxState(
+                                            positionalThreshold = { totalDistance -> totalDistance * 0.45f },
+                                            confirmValueChange = { dismissValue ->
+                                                if (dismissValue == SwipeToDismissBoxValue.StartToEnd || dismissValue == SwipeToDismissBoxValue.EndToStart) {
+                                                    viewModel.deleteItem(item.id)
+                                                    true
+                                                } else {
+                                                    false
+                                                }
                                             }
-                                            val alignment = if (direction == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+                                        )
 
-                                            Surface(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                                                color = color,
-                                                shape = RoundedCornerShape(20.dp)
-                                            ) {
+                                        val isPastThreshold = dismissState.targetValue != SwipeToDismissBoxValue.Settled
+
+                                        var previousThresholdState by remember { mutableStateOf(false) }
+                                        LaunchedEffect(isPastThreshold) {
+                                            if (isPastThreshold && !previousThresholdState) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                            previousThresholdState = isPastThreshold
+                                        }
+
+                                        SwipeToDismissBox(
+                                            state = dismissState,
+                                            gesturesEnabled = !isDragging,
+                                            backgroundContent = {
+                                                val direction = dismissState.dismissDirection
+                                                val offset = try { dismissState.requireOffset() } catch (_: Exception) { 0f }
+                                                val absOffsetDp = with(density) { abs(offset).toDp() }
+
+                                                val backgroundColor = if (isPastThreshold) {
+                                                    MaterialTheme.colorScheme.errorContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                                }
+                                                val iconColor = if (isPastThreshold) {
+                                                    MaterialTheme.colorScheme.onErrorContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                                val alignment = if (direction == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+
                                                 Box(
                                                     modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .padding(horizontal = 24.dp),
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 16.dp, vertical = 2.dp),
                                                     contentAlignment = alignment
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Delete,
-                                                        contentDescription = "Delete",
-                                                        tint = MaterialTheme.colorScheme.onErrorContainer
-                                                    )
+                                                    Surface(
+                                                        modifier = Modifier
+                                                            .width(absOffsetDp.coerceAtLeast(0.dp))
+                                                            .fillMaxHeight(),
+                                                        color = backgroundColor,
+                                                        shape = RoundedCornerShape(20.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxSize()
+                                                                .padding(horizontal = 20.dp),
+                                                            contentAlignment = alignment
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = CustomDeleteIcon,
+                                                                contentDescription = "Delete",
+                                                                tint = iconColor,
+                                                                modifier = Modifier
+                                                                    .size(24.dp)
+                                                                    .graphicsLayer {
+                                                                        val scale = if (isPastThreshold) 1.25f else 1.0f
+                                                                        scaleX = scale
+                                                                        scaleY = scale
+                                                                    }
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
-                                        }
-                                    ) {
-                                        val itemModifier = if (isDragging) {
-                                            Modifier
-                                                .zIndex(1f)
-                                                .graphicsLayer {
-                                                    translationY = reorderState.draggedDistance
-                                                    shadowElevation = 8.dp.toPx()
-                                                    scaleX = 1.03f
-                                                    scaleY = 1.03f
-                                                    alpha = 0.95f
-                                                }
-                                        } else {
-                                            Modifier
-                                        }
+                                        ) {
+                                            val itemModifier = Modifier
+                                                .animateItem()
+                                                .then(
+                                                    if (isDragging) {
+                                                        Modifier
+                                                            .zIndex(1f)
+                                                            .graphicsLayer {
+                                                                translationY = reorderState.draggedDistance
+                                                                shadowElevation = 8.dp.toPx()
+                                                                scaleX = 1.03f
+                                                                scaleY = 1.03f
+                                                                alpha = 0.95f
+                                                            }
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
 
-                                        NoteItemCard(
-                                            item = item,
-                                            onClick = { editingItem = item },
-                                            modifier = itemModifier,
-                                            isFirst = isFirst,
-                                            isLast = isLast,
-                                            isDragging = isDragging,
-                                            onDragStart = { reorderState.onDragStart(item.id) },
-                                            onDragEnd = { reorderState.onDragEnd() },
-                                            onDragCancel = { reorderState.onDragCancel() },
-                                            onDrag = { dragAmount -> reorderState.onDrag(dragAmount) }
-                                        )
+                                            NoteItemCard(
+                                                item = item,
+                                                onClick = { editingItem = item },
+                                                modifier = itemModifier,
+                                                isFirst = isFirst,
+                                                isLast = isLast,
+                                                isDragging = isDragging,
+                                                onDragStart = { reorderState.onDragStart(item.id) },
+                                                onDragEnd = { reorderState.onDragEnd() },
+                                                onDragCancel = { reorderState.onDragCancel() },
+                                                onDrag = { dragAmount -> reorderState.onDrag(dragAmount) }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -350,5 +421,47 @@ fun NoteScreen(
                 viewModel.updateNoteDetails(name)
             }
         )
+    }
+}
+
+@Composable
+private fun NoteLoadingOverlay(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        ElevatedCard(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            ),
+            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp),
+            modifier = Modifier.padding(32.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(48.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 4.dp
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Text(
+                    text = "Loading Note...",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .width(140.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            }
+        }
     }
 }

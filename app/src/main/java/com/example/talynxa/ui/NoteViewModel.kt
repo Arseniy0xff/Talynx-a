@@ -139,6 +139,18 @@ class NoteViewModel @JvmOverloads constructor(
             }
     }
 
+    fun loadExampleNote() {
+        val exampleNote = repository.getExampleNote()
+        _uiState.value = _uiState.value.copy(
+            currentNote = exampleNote,
+            currentUri = null,
+            selectedTags = emptySet(),
+            searchQuery = "",
+            isModified = false,
+            infoMessage = "Example note loaded"
+        )
+    }
+
     fun saveToUri(context: Context, uri: Uri, onPermissionFailure: () -> Unit = {}) {
         _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
         // Ensure persistable permission if possible
@@ -284,12 +296,35 @@ class NoteViewModel @JvmOverloads constructor(
         )
     }
 
+    private var lastDeletedItem: Pair<NoteItem, Int>? = null
+
     fun deleteItem(itemId: String) {
-        val updatedContent = _uiState.value.currentNote.content.filter { it.id != itemId }
-        val updatedNote = _uiState.value.currentNote.copy(content = updatedContent)
+        val content = _uiState.value.currentNote.content
+        val index = content.indexOfFirst { it.id == itemId }
+        if (index != -1) {
+            val itemToDelete = content[index]
+            lastDeletedItem = Pair(itemToDelete, index)
+            val updatedContent = content.filter { it.id != itemId }
+            val updatedNote = _uiState.value.currentNote.copy(content = updatedContent)
+            _uiState.value = _uiState.value.copy(
+                currentNote = updatedNote,
+                isModified = true,
+                infoMessage = "Element deleted"
+            )
+        }
+    }
+
+    fun restoreLastDeletedItem() {
+        val (item, index) = lastDeletedItem ?: return
+        val content = _uiState.value.currentNote.content.toMutableList()
+        val targetIndex = index.coerceIn(0, content.size)
+        content.add(targetIndex, item)
+        val updatedNote = _uiState.value.currentNote.copy(content = content)
+        lastDeletedItem = null
         _uiState.value = _uiState.value.copy(
             currentNote = updatedNote,
-            isModified = true
+            isModified = true,
+            infoMessage = "Element restored"
         )
     }
 

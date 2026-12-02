@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Brightness4
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
@@ -24,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -36,12 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-
-import androidx.compose.material3.Surface
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.example.talynxa.ui.theme.TalynxaTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,6 +57,7 @@ fun NoteTopAppBar(
     onOpenClick: () -> Unit = {},
     onSaveClick: () -> Unit = {},
     onSaveAsClick: () -> Unit = {},
+    onLoadExampleClick: () -> Unit = {},
     onEditDetailsClick: () -> Unit = {},
     onExportJsonClick: () -> Unit = {},
     onToggleOled: () -> Unit = {},
@@ -126,8 +128,20 @@ fun NoteTopAppBar(
 
             DropdownMenu(
                 expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false }
+                onDismissRequest = { menuExpanded = false },
+                shape = RoundedCornerShape(20.dp)
             ) {
+                DropdownMenuItem(
+                    text = { Text("Open Example Note") },
+                    onClick = {
+                        menuExpanded = false
+                        onLoadExampleClick()
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Default.Lightbulb, contentDescription = null)
+                    }
+                )
+
                 DropdownMenuItem(
                     text = { Text("Edit Note Title") },
                     onClick = {

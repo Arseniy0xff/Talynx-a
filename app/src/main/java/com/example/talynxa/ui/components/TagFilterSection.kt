@@ -1,15 +1,29 @@
 package com.example.talynxa.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ExpandLess
@@ -43,10 +58,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +67,7 @@ import com.example.talynxa.data.model.MatchMode
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun TagFilterSection(
+fun ColumnScope.TagFilterSection(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     tagCounts: Map<String, Int>,
@@ -67,15 +78,20 @@ fun TagFilterSection(
     onMatchModeChange: (MatchMode) -> Unit,
     totalItemsCount: Int,
     filteredItemsCount: Int,
+    isExpanded: Boolean = false,
+    onExpandedChange: (Boolean) -> Unit = {},
+    areTagsExpanded: Boolean = false,
+    onAreTagsExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var isExpanded by rememberSaveable { mutableStateOf(true) }
-    var areTagsExpanded by rememberSaveable { mutableStateOf(false) }
+    val isFullScreenTags = isExpanded && areTagsExpanded
 
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .then(if (isFullScreenTags) Modifier.weight(1f) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessLow)),
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
@@ -87,6 +103,7 @@ fun TagFilterSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (isFullScreenTags) Modifier.fillMaxHeight() else Modifier)
                 .padding(16.dp)
         ) {
             // Header: Clicking the entire top section toggles expand/collapse
@@ -94,7 +111,7 @@ fun TagFilterSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable { isExpanded = !isExpanded }
+                    .clickable { onExpandedChange(!isExpanded) }
                     .padding(vertical = 4.dp, horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -137,7 +154,7 @@ fun TagFilterSection(
                             Text("Clear (${selectedTags.size})")
                         }
                     }
-                    IconButton(onClick = { isExpanded = !isExpanded }) {
+                    IconButton(onClick = { onExpandedChange(!isExpanded) }) {
                         Icon(
                             imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = if (isExpanded) "Collapse filter section" else "Expand filter section"
@@ -146,14 +163,22 @@ fun TagFilterSection(
                 }
             }
 
-            // Collapsible Content
-            AnimatedVisibility(visible = isExpanded) {
+            // Expanded content with smooth vertical expand/shrink animation
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessLow)) + fadeIn(),
+                exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessLow)) + fadeOut(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isFullScreenTags) Modifier.weight(1f) else Modifier)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (isFullScreenTags) Modifier.fillMaxSize() else Modifier)
                         .padding(top = 8.dp)
                 ) {
-                    // Modern Search Input with soft container background and zero borders
+                    // Modern Search Input
                     TextField(
                         value = searchQuery,
                         onValueChange = onSearchQueryChange,
@@ -184,7 +209,7 @@ fun TagFilterSection(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Match Mode Toggle (Segmented Button Row)
+                    // Match Mode Toggle
                     if (tagCounts.isNotEmpty()) {
                         SingleChoiceSegmentedButtonRow(
                             modifier = Modifier.fillMaxWidth()
@@ -207,7 +232,7 @@ fun TagFilterSection(
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    // Tags Section Header & Expand/Collapse All Tags Toggle
+                    // Tags Header & Toggle
                     if (tagCounts.isEmpty()) {
                         Text(
                             text = "No tags found in current note",
@@ -229,7 +254,7 @@ fun TagFilterSection(
                             )
 
                             TextButton(
-                                onClick = { areTagsExpanded = !areTagsExpanded },
+                                onClick = { onAreTagsExpandedChange(!areTagsExpanded) },
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Icon(
@@ -245,74 +270,91 @@ fun TagFilterSection(
                             }
                         }
 
-                        if (areTagsExpanded) {
-                            // Expanded multi-line FlowRow for all tags
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                tagCounts.forEach { (tag, count) ->
-                                    val isSelected = selectedTags.contains(tag)
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = { onTagToggle(tag) },
-                                        label = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(tag)
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Badge(
-                                                    containerColor = if (isSelected)
-                                                        MaterialTheme.colorScheme.primary
-                                                    else
-                                                        MaterialTheme.colorScheme.surfaceVariant,
-                                                    contentColor = if (isSelected)
-                                                        MaterialTheme.colorScheme.onPrimary
-                                                    else
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                ) {
-                                                    Text("$count")
-                                                }
-                                            }
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors()
-                                    )
+                        // Tags layout transition animation between multi-line grid and single-line scroll
+                        AnimatedContent(
+                            targetState = areTagsExpanded,
+                            transitionSpec = {
+                                (fadeIn(animationSpec = tween(220)) + expandVertically()) togetherWith
+                                        (fadeOut(animationSpec = tween(180)) + shrinkVertically())
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (isFullScreenTags) Modifier.weight(1f) else Modifier),
+                            label = "TagLayoutTransition"
+                        ) { tagsExpanded ->
+                            if (tagsExpanded) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        tagCounts.forEach { (tag, count) ->
+                                            val isSelected = selectedTags.contains(tag)
+                                            FilterChip(
+                                                selected = isSelected,
+                                                onClick = { onTagToggle(tag) },
+                                                label = {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(tag)
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Badge(
+                                                            containerColor = if (isSelected)
+                                                                MaterialTheme.colorScheme.primary
+                                                            else
+                                                                MaterialTheme.colorScheme.surfaceVariant,
+                                                            contentColor = if (isSelected)
+                                                                MaterialTheme.colorScheme.onPrimary
+                                                            else
+                                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                                        ) {
+                                                            Text("$count")
+                                                        }
+                                                    }
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors()
+                                            )
+                                        }
+                                    }
                                 }
-                            }
-                        } else {
-                            // Default single-row horizontal scroll
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                tagCounts.forEach { (tag, count) ->
-                                    val isSelected = selectedTags.contains(tag)
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = { onTagToggle(tag) },
-                                        label = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(tag)
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Badge(
-                                                    containerColor = if (isSelected)
-                                                        MaterialTheme.colorScheme.primary
-                                                    else
-                                                        MaterialTheme.colorScheme.surfaceVariant,
-                                                    contentColor = if (isSelected)
-                                                        MaterialTheme.colorScheme.onPrimary
-                                                    else
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                ) {
-                                                    Text("$count")
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    tagCounts.forEach { (tag, count) ->
+                                        val isSelected = selectedTags.contains(tag)
+                                        FilterChip(
+                                            selected = isSelected,
+                                            onClick = { onTagToggle(tag) },
+                                            label = {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(tag)
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Badge(
+                                                        containerColor = if (isSelected)
+                                                            MaterialTheme.colorScheme.primary
+                                                        else
+                                                            MaterialTheme.colorScheme.surfaceVariant,
+                                                        contentColor = if (isSelected)
+                                                            MaterialTheme.colorScheme.onPrimary
+                                                        else
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                    ) {
+                                                        Text("$count")
+                                                    }
                                                 }
-                                            }
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors()
-                                    )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors()
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -337,17 +379,19 @@ fun TagFilterSection(
 @Composable
 private fun TagFilterSectionPreview() {
     com.example.talynxa.ui.theme.TalynxaTheme {
-        TagFilterSection(
-            searchQuery = "",
-            onSearchQueryChange = {},
-            tagCounts = mapOf("work" to 5, "urgent" to 2, "personal" to 8, "notes" to 1, "ideas" to 3),
-            selectedTags = setOf("work"),
-            onTagToggle = {},
-            onClearTags = {},
-            matchMode = MatchMode.ALL,
-            onMatchModeChange = {},
-            totalItemsCount = 15,
-            filteredItemsCount = 5
-        )
+        Column {
+            TagFilterSection(
+                searchQuery = "",
+                onSearchQueryChange = {},
+                tagCounts = mapOf("work" to 5, "urgent" to 2, "personal" to 8, "notes" to 1, "ideas" to 3),
+                selectedTags = setOf("work"),
+                onTagToggle = {},
+                onClearTags = {},
+                matchMode = MatchMode.ALL,
+                onMatchModeChange = {},
+                totalItemsCount = 15,
+                filteredItemsCount = 5
+            )
+        }
     }
 }
