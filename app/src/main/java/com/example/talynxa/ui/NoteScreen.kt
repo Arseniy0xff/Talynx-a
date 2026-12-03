@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -162,11 +166,13 @@ fun NoteScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+            modifier = Modifier.fillMaxSize()
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = innerPadding.calculateTopPadding())
+            ) {
                 if (uiState.isLoading) {
                     NoteLoadingOverlay()
                 } else {
@@ -248,7 +254,7 @@ fun NoteScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f),
-                                    contentPadding = PaddingValues(bottom = 80.dp)
+                                    contentPadding = PaddingValues(bottom = 80.dp + innerPadding.calculateBottomPadding())
                                 ) {
                                     items(
                                         items = listItems,
@@ -259,10 +265,13 @@ fun NoteScreen(
                                         val isLast = fullIndex == totalSize - 1
                                         val isDragging = reorderState.draggingItemKey == item.id
 
-                                        val dismissState = rememberSwipeToDismissBoxState(
-                                            positionalThreshold = { totalDistance -> totalDistance * 0.45f },
+                                        lateinit var dismissState: androidx.compose.material3.SwipeToDismissBoxState
+                                        dismissState = rememberSwipeToDismissBoxState(
+                                            positionalThreshold = { totalDistance -> totalDistance * 0.30f },
                                             confirmValueChange = { dismissValue ->
-                                                if (dismissValue == SwipeToDismissBoxValue.StartToEnd || dismissValue == SwipeToDismissBoxValue.EndToStart) {
+                                                val offset = try { dismissState.requireOffset() } catch (_: Exception) { 0f }
+                                                val isPastZone = dismissState.targetValue != SwipeToDismissBoxValue.Settled && abs(offset) > 120f
+                                                if (isPastZone && (dismissValue == SwipeToDismissBoxValue.StartToEnd || dismissValue == SwipeToDismissBoxValue.EndToStart)) {
                                                     viewModel.deleteItem(item.id)
                                                     true
                                                 } else {
@@ -271,7 +280,8 @@ fun NoteScreen(
                                             }
                                         )
 
-                                        val isPastThreshold = dismissState.targetValue != SwipeToDismissBoxValue.Settled
+                                        val offsetPx = try { dismissState.requireOffset() } catch (_: Exception) { 0f }
+                                        val isPastThreshold = dismissState.targetValue != SwipeToDismissBoxValue.Settled && abs(offsetPx) > 120f
 
                                         var previousThresholdState by remember { mutableStateOf(false) }
                                         LaunchedEffect(isPastThreshold) {
@@ -286,16 +296,15 @@ fun NoteScreen(
                                             gesturesEnabled = !isDragging,
                                             backgroundContent = {
                                                 val direction = dismissState.dismissDirection
-                                                val offset = try { dismissState.requireOffset() } catch (_: Exception) { 0f }
-                                                val absOffsetDp = with(density) { abs(offset).toDp() }
+                                                val absOffsetDp = with(density) { abs(offsetPx).toDp() }
 
                                                 val backgroundColor = if (isPastThreshold) {
-                                                    MaterialTheme.colorScheme.errorContainer
+                                                    Color(0xFFDC3D3D)
                                                 } else {
                                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                                 }
                                                 val iconColor = if (isPastThreshold) {
-                                                    MaterialTheme.colorScheme.onErrorContainer
+                                                    Color(0xFF410002)
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurfaceVariant
                                                 }
@@ -312,13 +321,11 @@ fun NoteScreen(
                                                             .width(absOffsetDp.coerceAtLeast(0.dp))
                                                             .fillMaxHeight(),
                                                         color = backgroundColor,
-                                                        shape = RoundedCornerShape(20.dp)
+                                                        shape = RoundedCornerShape(50.dp)
                                                     ) {
                                                         Box(
-                                                            modifier = Modifier
-                                                                .fillMaxSize()
-                                                                .padding(horizontal = 20.dp),
-                                                            contentAlignment = alignment
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentAlignment = Alignment.Center
                                                         ) {
                                                             Icon(
                                                                 imageVector = CustomDeleteIcon,
@@ -338,7 +345,14 @@ fun NoteScreen(
                                             }
                                         ) {
                                             val itemModifier = Modifier
-                                                .animateItem()
+                                                .animateItem(
+                                                    fadeInSpec = tween(150),
+                                                    fadeOutSpec = tween(150),
+                                                    placementSpec = spring(
+                                                        stiffness = Spring.StiffnessMediumLow,
+                                                        dampingRatio = Spring.DampingRatioNoBouncy
+                                                    )
+                                                )
                                                 .then(
                                                     if (isDragging) {
                                                         Modifier

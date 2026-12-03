@@ -74,10 +74,10 @@ fun TalynxaTheme(
             surfaceContainerLowest = Color.Black,
             surfaceContainerLow = Color(0xFF161616),
             surfaceContainer = Color(0xFF1E1E1E),
-            surfaceContainerHigh = Color(0xFF262626),
+            surfaceContainerHigh = Color(0xFF181818),
             surfaceContainerHighest = Color(0xFF303030),
             onBackground = Color.White,
-            onSurface = Color.White,
+            onSurface = Color(0xFFE2E4E9),
             onSurfaceVariant = Color(0xFFDDDDDD)
         )
     } else {

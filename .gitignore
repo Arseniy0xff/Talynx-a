@@ -62,3 +62,4 @@ Thumbs.db
 
 # Profiler
 *.prof
+/app/release/

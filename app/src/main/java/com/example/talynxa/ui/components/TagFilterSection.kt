@@ -91,7 +91,7 @@ fun ColumnScope.TagFilterSection(
             .fillMaxWidth()
             .then(if (isFullScreenTags) Modifier.weight(1f) else Modifier)
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessLow)),
+            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessHigh)),
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
@@ -163,11 +163,11 @@ fun ColumnScope.TagFilterSection(
                 }
             }
 
-            // Expanded content with smooth vertical expand/shrink animation
+            // Expanded content with snappy vertical expand/shrink animation
             AnimatedVisibility(
                 visible = isExpanded,
-                enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessLow)) + fadeIn(),
-                exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessLow)) + fadeOut(),
+                enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessHigh)) + fadeIn(animationSpec = tween(120)),
+                exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessHigh)) + fadeOut(animationSpec = tween(120)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (isFullScreenTags) Modifier.weight(1f) else Modifier)
@@ -197,8 +197,8 @@ fun ColumnScope.TagFilterSection(
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         colors = TextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             focusedIndicatorColor = Color.Transparent,
                             unfocusedIndicatorColor = Color.Transparent,
@@ -270,12 +270,12 @@ fun ColumnScope.TagFilterSection(
                             }
                         }
 
-                        // Tags layout transition animation between multi-line grid and single-line scroll
+                        // Fast animated transition between multi-line grid and single-line scroll
                         AnimatedContent(
                             targetState = areTagsExpanded,
                             transitionSpec = {
-                                (fadeIn(animationSpec = tween(220)) + expandVertically()) togetherWith
-                                        (fadeOut(animationSpec = tween(180)) + shrinkVertically())
+                                (fadeIn(animationSpec = tween(120)) + expandVertically(animationSpec = tween(140))) togetherWith
+                                        (fadeOut(animationSpec = tween(100)) + shrinkVertically(animationSpec = tween(120)))
                             },
                             modifier = Modifier
                                 .fillMaxWidth()

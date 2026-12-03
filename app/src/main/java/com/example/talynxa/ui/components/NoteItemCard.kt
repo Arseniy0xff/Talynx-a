@@ -177,7 +177,7 @@ fun NoteItemCard(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "-> $linkId",
+                                    text = linkId, //"-> $linkId",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer
                                 )

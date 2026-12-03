@@ -45,14 +45,15 @@ import com.example.talynxa.data.model.NoteItem
 fun LinkNavigationDialog(
     currentItemId: String,
     allContent: List<NoteItem>,
+    currentLinks: List<String>? = null,
     onDismiss: () -> Unit,
     onSelectLinkedItem: (NoteItem) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Outgoing, 1: Bidirectional (Incoming & Outgoing)
 
-    // Find outgoing items: items whose IDs are listed in currentItem.links
+    // Find outgoing items: items whose IDs are listed in currentLinks or currentItem.links
     val currentItem = allContent.find { it.id == currentItemId }
-    val outgoingIds = currentItem?.links ?: emptyList()
+    val outgoingIds = currentLinks ?: currentItem?.links ?: emptyList()
     val outgoingItems = allContent.filter { outgoingIds.contains(it.id) }
 
     // Find incoming items: all other items in the note that have currentItem's ID in their links
@@ -98,7 +99,6 @@ fun LinkNavigationDialog(
                     .fillMaxWidth()
                     .height(400.dp)
             ) {
-                // Redesigned with SingleChoiceSegmentedButtonRow
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -114,7 +114,7 @@ fun LinkNavigationDialog(
                             )
                         }
                     ) {
-                        Text("Outgoing (${outgoingItems.size})")
+                        Text("Outgoing ${outgoingItems.size}")
                     }
                     SegmentedButton(
                         selected = selectedTab == 1,
@@ -122,13 +122,13 @@ fun LinkNavigationDialog(
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                         icon = {
                             Icon(
-                                imageVector = Icons.Default.Link,
+                                imageVector = Icons.AutoMirrored.Filled.CallReceived,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     ) {
-                        Text("Bidirectional (${bidirectionalItems.size})")
+                        Text("All ${bidirectionalItems.size}")
                     }
                 }
 
